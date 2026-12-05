@@ -1,0 +1,3 @@
+import TartCore
+
+TartCLI.main()
