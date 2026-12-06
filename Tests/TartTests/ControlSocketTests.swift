@@ -1,7 +1,7 @@
 import NIO
 import XCTest
 @testable import NIOPosix
-@testable import tart
+@testable import TartCore
 
 // Avoid NSObject.bind and Tart's Darwin type shadowing the system function.
 private let bindTestSocket = bind

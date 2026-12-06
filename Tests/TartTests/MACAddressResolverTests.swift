@@ -1,6 +1,6 @@
 import XCTest
 import Network
-@testable import tart
+@testable import TartCore
 
 final class MACAddressResolverTests: XCTestCase {
   func testSingleEntry() throws {

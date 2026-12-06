@@ -1,5 +1,5 @@
 import Foundation
-@testable import tart
+@testable import TartCore
 
 enum RegistryRunnerError: Error {
   case DockerFailed(exitCode: Int32)

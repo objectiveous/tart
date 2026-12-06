@@ -43,6 +43,9 @@ class VMStorageLocal: PrunableStorage {
     let destination = VMDirectory(baseURL: vmURL(newName))
 
     // A running VM keeps using its old directory, e.g. to save its state on suspend
+    if InProcessSessionRegistry.shared.contains(source) {
+      throw RuntimeError.VMIsRunning(name)
+    }
     let sourceLock = try source.lock()
     if try !sourceLock.trylock() {
       throw RuntimeError.VMIsRunning(name)
@@ -57,6 +60,9 @@ class VMStorageLocal: PrunableStorage {
   private func replace(_ destination: VMDirectory, with source: VMDirectory) throws {
     // Replacing a running VM's directory unlinks its locked config and disks,
     // leaving a live VM that list and stop can no longer find by name.
+    if InProcessSessionRegistry.shared.contains(destination) {
+      throw RuntimeError.VMIsRunning(destination.name)
+    }
     let destinationLock = FileManager.default.fileExists(atPath: destination.configURL.path)
       ? try destination.lock() : nil
     if let destinationLock, try !destinationLock.trylock() {

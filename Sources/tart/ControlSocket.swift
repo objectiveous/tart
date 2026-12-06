@@ -15,11 +15,21 @@ class ControlSocket {
   let vmPort: UInt32
   let eventLoopGroup: MultiThreadedEventLoopGroup
   let serverChannel: ServerChannel
+  weak var targetVM: VM?
   let logger: os.Logger = os.Logger(subsystem: "org.cirruslabs.tart.control-socket", category: "network")
 
-  init(_ controlSocketURL: URL, vmPort: UInt32 = 8080) async throws {
+  private let shutdownLock = NSLock()
+  private var isShutDown = false
+
+  init(
+    _ controlSocketURL: URL,
+    vmPort: UInt32 = 8080,
+    vm targetVM: VM? = nil,
+    preserveWorkingDirectory: Bool = false
+  ) async throws {
     self.controlSocketURL = controlSocketURL
     self.vmPort = vmPort
+    self.targetVM = targetVM
     let eventLoopGroup = MultiThreadedEventLoopGroup(numberOfThreads: 1)
     self.eventLoopGroup = eventLoopGroup
 
@@ -27,35 +37,68 @@ class ControlSocket {
     // if any, otherwise we may get the "address already in use" error
     try? FileManager.default.removeItem(at: controlSocketURL)
 
-    // Change the current working directory to a VM's base directory
-    // to work around Unix domain socket 104 byte limitation [1]
-    //
-    // [1]: https://blog.8-p.info/en/2020/06/11/unix-domain-socket-length/
-    if let baseURL = controlSocketURL.baseURL {
-      FileManager.default.changeCurrentDirectoryPath(baseURL.absoluteURL.path(percentEncoded: false))
-    }
-
     do {
-      self.serverChannel = try await ServerBootstrap(group: eventLoopGroup)
-        .childChannelOption(.allowRemoteHalfClosure, value: true)
-        .serverChannelInitializer { channel in
-          channel.pipeline.addHandler(
-            ControlSocketAcceptErrorHandler(),
-            name: "ControlSocketAcceptErrorHandler"
-          )
+      if preserveWorkingDirectory {
+        self.serverChannel = try await withShortUnixSocketPath(for: controlSocketURL) { bindPath in
+          try await ServerBootstrap(group: eventLoopGroup)
+            .childChannelOption(.allowRemoteHalfClosure, value: true)
+            .serverChannelInitializer { channel in
+              channel.pipeline.addHandler(
+                ControlSocketAcceptErrorHandler(),
+                name: "ControlSocketAcceptErrorHandler"
+              )
+            }
+            .bind(unixDomainSocketPath: bindPath) { childChannel in
+              childChannel.eventLoop.makeCompletedFuture {
+                return try NIOAsyncChannel<ByteBuffer, ByteBuffer>(
+                  wrappingChannelSynchronously: childChannel,
+                  configuration: Self.proxiedChannelConfiguration
+                )
+              }
+            }
         }
-        .bind(unixDomainSocketPath: controlSocketURL.relativePath) { childChannel in
-          childChannel.eventLoop.makeCompletedFuture {
-            return try NIOAsyncChannel<ByteBuffer, ByteBuffer>(
-              wrappingChannelSynchronously: childChannel,
-              configuration: Self.proxiedChannelConfiguration
+      } else {
+        // Change the current working directory to a VM's base directory
+        // to work around Unix domain socket 104 byte limitation [1]
+        //
+        // [1]: https://blog.8-p.info/en/2020/06/11/unix-domain-socket-length/
+        if let baseURL = controlSocketURL.baseURL {
+          FileManager.default.changeCurrentDirectoryPath(baseURL.absoluteURL.path(percentEncoded: false))
+        }
+
+        self.serverChannel = try await ServerBootstrap(group: eventLoopGroup)
+          .childChannelOption(.allowRemoteHalfClosure, value: true)
+          .serverChannelInitializer { channel in
+            channel.pipeline.addHandler(
+              ControlSocketAcceptErrorHandler(),
+              name: "ControlSocketAcceptErrorHandler"
             )
           }
-        }
+          .bind(unixDomainSocketPath: controlSocketURL.relativePath) { childChannel in
+            childChannel.eventLoop.makeCompletedFuture {
+              return try NIOAsyncChannel<ByteBuffer, ByteBuffer>(
+                wrappingChannelSynchronously: childChannel,
+                configuration: Self.proxiedChannelConfiguration
+              )
+            }
+          }
+      }
     } catch {
       try? await eventLoopGroup.shutdownGracefully()
       throw error
     }
+  }
+
+  func shutdown() async {
+    let shouldShutdown: Bool = shutdownLock.withLock {
+      guard !isShutDown else { return false }
+      isShutDown = true
+      return true
+    }
+    guard shouldShutdown else { return }
+    try? await serverChannel.channel.close().get()
+    try? await eventLoopGroup.shutdownGracefully()
+    try? FileManager.default.removeItem(at: controlSocketURL)
   }
 
   func run() async throws {
@@ -77,7 +120,8 @@ class ControlSocket {
       self.logger.info("dialing to VM on port \(self.vmPort)...")
 
       do {
-        guard let vmConnection = try await vm?.connect(toPort: self.vmPort) else {
+        let resolvedVM = self.targetVM ?? vm
+        guard let vmConnection = try await resolvedVM?.connect(toPort: self.vmPort) else {
           throw RuntimeError.VMSocketFailed(self.vmPort, "VM is not running")
         }
 

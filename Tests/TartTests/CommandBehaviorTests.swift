@@ -2,7 +2,7 @@ import Foundation
 import ArgumentParser
 import Virtualization
 import XCTest
-@testable import tart
+@testable import TartCore
 
 final class CommandBehaviorTests: XCTestCase {
   func testListSurvivesUnavailableDiskCapacity() async throws {

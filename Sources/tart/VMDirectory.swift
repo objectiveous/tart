@@ -50,6 +50,13 @@ struct VMDirectory: Prunable {
   }
 
   func running() throws -> Bool {
+    // Check active in-process TartVMSession registrations BEFORE opening config.json:
+    // POSIX fcntl(F_GETLK) from the lock-owning process always reports l_pid == 0,
+    // and closing a temporary fd on config.json would release this process's PIDLock.
+    if InProcessSessionRegistry.shared.contains(self) {
+      return true
+    }
+
     // The most common reason why PIDLock() instantiation fails is a race with "tart delete" (ENOENT),
     // which is fine to report as "not running".
     //
@@ -217,7 +224,10 @@ struct VMDirectory: Prunable {
   }
 
   func macAddress() throws -> String {
-    try VMConfig(fromURL: configURL).macAddress.string
+    if let config = InProcessSessionRegistry.shared.config(for: self) {
+      return config.macAddress.string
+    }
+    return try VMConfig(fromURL: configURL).macAddress.string
   }
 
   func regenerateMACAddress() throws {
@@ -250,6 +260,10 @@ struct VMDirectory: Prunable {
     format: DiskImageFormat = .raw,
     contentStore: ContentStore? = nil
   ) throws {
+    if InProcessSessionRegistry.shared.contains(self) {
+      throw RuntimeError.VMConfigurationError("VM \"\(name)\" must be stopped before resizing its disk")
+    }
+
     if isStackedVM {
       // Resolve the stack before taking the config.json PID lock. Reading
       // config.json after acquiring an fcntl lock would release that lock
@@ -394,6 +408,10 @@ struct VMDirectory: Prunable {
 
 
   func delete() throws {
+    if InProcessSessionRegistry.shared.contains(self) {
+      throw RuntimeError.VMIsRunning(name)
+    }
+
     let lock = try lock()
 
     if try !lock.trylock() {

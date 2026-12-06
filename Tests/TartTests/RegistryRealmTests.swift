@@ -1,7 +1,7 @@
 import Foundation
 import Network
 import XCTest
-@testable import tart
+@testable import TartCore
 
 final class RegistryRealmTests: XCTestCase {
   func testPreservesRealmQueryParameters() async throws {

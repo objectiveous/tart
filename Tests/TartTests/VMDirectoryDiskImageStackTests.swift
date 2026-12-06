@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import tart
+@testable import TartCore
 
 #if canImport(DiskImageKit)
   import DiskImageKit

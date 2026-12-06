@@ -1,5 +1,5 @@
 import XCTest
-@testable import tart
+@testable import TartCore
 
 final class DiskImageFormatTests: XCTestCase {
   func testASIFFormatSupport() throws {

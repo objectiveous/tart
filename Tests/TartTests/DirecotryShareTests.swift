@@ -1,6 +1,6 @@
 import ArgumentParser
 import XCTest
-@testable import tart
+@testable import TartCore
 
 import Virtualization
 

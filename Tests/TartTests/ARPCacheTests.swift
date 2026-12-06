@@ -1,7 +1,7 @@
 import XCTest
 import Foundation
 import Network
-@testable import tart
+@testable import TartCore
 
 final class ARPCacheTests: XCTestCase {
   private let mac = MACAddress(fromString: "00:11:22:33:44:55")!

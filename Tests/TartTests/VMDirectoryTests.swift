@@ -1,7 +1,7 @@
 import Foundation
 import Virtualization
 import XCTest
-@testable import tart
+@testable import TartCore
 
 final class VMDirectoryTests: XCTestCase {
 

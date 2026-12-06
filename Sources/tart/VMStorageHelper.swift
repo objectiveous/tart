@@ -153,6 +153,12 @@ extension RuntimeError : CustomStringConvertible {
   }
 }
 
+extension RuntimeError : LocalizedError {
+  public var errorDescription: String? {
+    description
+  }
+}
+
 extension RuntimeError : HasExitCode {
   var exitCode: Int32 {
     switch self {
