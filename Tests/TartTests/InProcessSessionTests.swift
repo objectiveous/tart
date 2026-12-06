@@ -9,6 +9,21 @@ import XCTest
 
 @available(macOS 14, *)
 final class InProcessSessionTests: XCTestCase {
+  func testVersionConsoleDeviceAdvertisesSemverTartVersionForGuestAgent() {
+    let version = CI.version
+    XCTAssertNotEqual(version, "SNAPSHOT")
+    XCTAssertFalse(version.contains("${"))
+    XCTAssertEqual(TartLibrary.version, version)
+
+    let coreVersion = version.split(separator: "-", maxSplits: 1).first.map(String.init) ?? version
+    let parts = coreVersion.split(separator: ".").compactMap { Int($0) }
+    XCTAssertEqual(parts.count, 3, "Expected MAJOR.MINOR.PATCH semver, got: \(version)")
+    XCTAssertGreaterThanOrEqual(parts.first ?? 0, 2, "tart-guest-agent requires Tart major version >= 2, got: \(version)")
+
+    let consoleDevice = VM.makeVersionConsoleDevice()
+    XCTAssertEqual(consoleDevice.ports[0]?.name, "tart-version-\(version)")
+  }
+
   func testInProcessRegistryPreservesPIDLockAndReportsRunning() async throws {
     let tempRoot = try makeTempDirectory(prefix: "inproc-lock")
     defer { try? FileManager.default.removeItem(at: tempRoot) }
@@ -242,7 +257,7 @@ final class InProcessSessionTests: XCTestCase {
     FileManager.default.createFile(atPath: diskURL.path, contents: nil)
     let handle = try FileHandle(forWritingTo: diskURL)
     defer { try? handle.close() }
-    try handle.truncate(atOffset: 1_000_000)
+    try handle.truncate(atOffset: 1024 * 1024)
 
     return VMDirectory(baseURL: dirURL)
   }

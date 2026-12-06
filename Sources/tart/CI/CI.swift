@@ -1,5 +1,5 @@
 struct CI {
-  private static let rawVersion = "${VERSION}"
+  private static let rawVersion = "2.42.0"
 
   static var version: String {
     rawVersion.expanded() ? rawVersion : "SNAPSHOT"

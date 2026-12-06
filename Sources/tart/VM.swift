@@ -440,13 +440,7 @@ class VM: NSObject, VZVirtualMachineDelegate, ObservableObject {
     //
     // A dummy console device useful for implementing
     // host feature checks in the guest agent software.
-    let consolePort = VZVirtioConsolePortConfiguration()
-    consolePort.name = "tart-version-\(CI.version)"
-
-    let consoleDevice = VZVirtioConsoleDeviceConfiguration()
-    consoleDevice.ports[0] = consolePort
-
-    configuration.consoleDevices.append(consoleDevice)
+    configuration.consoleDevices.append(Self.makeVersionConsoleDevice())
 
     // Socket device
     configuration.socketDevices = [VZVirtioSocketDeviceConfiguration()]
@@ -454,6 +448,15 @@ class VM: NSObject, VZVirtualMachineDelegate, ObservableObject {
     try configuration.validate()
 
     return configuration
+  }
+
+  static func makeVersionConsoleDevice() -> VZVirtioConsoleDeviceConfiguration {
+    let consolePort = VZVirtioConsolePortConfiguration()
+    consolePort.name = "tart-version-\(CI.version)"
+
+    let consoleDevice = VZVirtioConsoleDeviceConfiguration()
+    consoleDevice.ports[0] = consolePort
+    return consoleDevice
   }
 
   static func configureInputDevices(
